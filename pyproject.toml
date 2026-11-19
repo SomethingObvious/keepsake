@@ -1,7 +1,8 @@
-# Every Python check lives here, at the root: a config in a subdirectory is a
-# suppression nobody can see, and scripts/lint.py rejects one. Inline
-# suppressions of any tool are rejected outright too, so an exception to a
-# rule is argued here, with its reason, or not at all.
+# Every check that can read its settings from this file keeps them here, at
+# the root: a config in a subdirectory is a suppression nobody can see, and
+# scripts/lint.py rejects one. Inline suppressions of any tool are rejected
+# outright too, so an exception to a rule is argued here, with its reason, or
+# not at all.
 
 [tool.ruff]
 line-length = 100
@@ -94,3 +95,65 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 filterwarnings = ["error"]
+
+# What scripts/lint.py needs beyond requirements.txt:
+#   pip install -r requirements.txt --group dev
+# Pinned: a new linter version changes what passes. Raise them together, on
+# purpose, and fix what the new versions find in the same commit.
+[dependency-groups]
+dev = [
+  "ruff==0.16.8",
+  "mypy==2.3.1",
+  "basedpyright==1.40.1",
+  "pytest==9.1.1",
+  "yamllint==1.38.0",
+  "editorconfig-checker==3.11.1",
+  "typos==1.50.2",
+  "shellcheck-py==0.11.0.1",
+]
+
+# typos: spell check for code and prose. Domain vocabulary goes here, never as
+# an inline allow comment.
+[tool.typos.files]
+extend-exclude = ["package-lock.json", "*.ico", "*.onnx"]
+
+[tool.typos.default.extend-words]
+# The CA bundle package that the Android build installs with pip.
+certifi = "certifi"
+# yt-dlp's name for a Pixiv animation, and a flag of gallery-dl's.
+ugoira = "ugoira"
+Ugoira = "Ugoira"
+# The MP4 box that holds a track.
+trak = "trak"
+# FFmpeg's names.
+mjpeg = "mjpeg"
+nvenc = "nvenc"
+lavfi = "lavfi"
+# Windows' shell file-operation constants: FO_DELETE, FOF_SILENT and the rest.
+FO = "FO"
+FOF = "FOF"
+# yt-dlp's selector for the best audio stream, as in bv*+ba/b.
+ba = "ba"
+# The media element event that fires when a seek finishes.
+seeked = "seeked"
+# OpenType's tag for a font's width axis, in a font's licence.
+wdth = "wdth"
+
+# markdownlint: every rule on except the ones below, each with its reason.
+[tool.markdownlint-cli2]
+globs = ["**/*.md"]
+ignores = ["**/node_modules/**", "build/**", "android/**/build/**", "dist/**"]
+
+[tool.markdownlint-cli2.config]
+default = true
+# Prose reflows badly under a hard wrap and every renderer soft-wraps.
+MD013 = false
+# Table pipe padding is invisible once rendered, and enforcing it makes big
+# diffs that change nothing a reader sees.
+MD060 = false
+MD049 = { style = "asterisk" }
+MD050 = { style = "asterisk" }
+MD046 = { style = "fenced" }
+# Keyboard keys are shown as keys, and no other inline HTML is allowed.
+MD033 = { allowed_elements = ["kbd"] }
+MD024 = { siblings_only = true }

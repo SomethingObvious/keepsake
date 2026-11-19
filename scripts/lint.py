@@ -138,7 +138,7 @@ def program(name: str) -> str:
     """Return an installed program's full path, or stop with how to install it."""
     found = shutil.which(name)
     if not found:
-        message = f"{name} is missing: pip install -r requirements-dev.txt"
+        message = f"{name} is missing: pip install -r requirements.txt --group dev"
         raise SystemExit(message)
     return found
 
@@ -207,7 +207,16 @@ CHECKS = (
         "markdownlint",
         fast=False,
         command=node(
-            "markdownlint-cli2", "markdownlint-cli2", "**/*.md", "#node_modules", "#build", "#dist"
+            "markdownlint-cli2",
+            "markdownlint-cli2",
+            "--config",
+            "pyproject.toml",
+            "--configPointer",
+            "/tool/markdownlint-cli2",
+            "**/*.md",
+            "#node_modules",
+            "#build",
+            "#dist",
         ),
     ),
     Check("yamllint", fast=False, command=module("yamllint", "--strict", ".")),
