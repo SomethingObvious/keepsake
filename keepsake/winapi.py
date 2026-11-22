@@ -1,6 +1,7 @@
 """The Windows calls Keepsake needs, each behind a small typed function."""
 
 import ctypes
+import os
 import struct
 import threading
 import uuid
@@ -63,6 +64,8 @@ shell32.SHOpenFolderAndSelectItems.argtypes = [
     wintypes.DWORD,
 ]
 shell32.ILFree.argtypes = [ctypes.c_void_p]
+shell32.ILFindChild.restype = ctypes.c_void_p
+shell32.ILFindChild.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
 ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
 
@@ -378,3 +381,99 @@ def listen_for_hotkey(pressed: Callable[[], None], enabled: Callable[[], bool]) 
                 pressed()
 
     threading.Thread(target=loop, daemon=True, name="hotkey").start()
+
+
+IID_IDATAOBJECT = uuid.UUID("0000010e-0000-0000-c000-000000000046")
+DROPEFFECT_COPY, DROPEFFECT_LINK = 1, 4
+CF_HDROP, DVASPECT_CONTENT, TYMED_HGLOBAL = 15, 1, 1
+shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+shell32.ILCreateFromPathW.argtypes = [wintypes.LPCWSTR]
+shell32.ILFree.argtypes = [ctypes.c_void_p]
+shell32.ILFindChild.restype = ctypes.c_void_p
+shell32.ILFindChild.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+shell32.SHCreateDataObject.argtypes = [
+    ctypes.c_void_p,
+    wintypes.UINT,
+    ctypes.POINTER(ctypes.c_void_p),
+    ctypes.c_void_p,
+    ctypes.c_char_p,
+    ctypes.POINTER(ctypes.c_void_p),
+]
+shell32.SHDoDragDrop.argtypes = [
+    wintypes.HWND,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD),
+]
+shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, wintypes.UINT, wintypes.LPWSTR, wintypes.UINT]
+
+
+def com_call(pointer: int, slot: int, *args: object) -> int:
+    """Call a method of a COM object by its place in the object's table, returning the HRESULT."""
+    table = ctypes.cast(pointer, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+    method = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *[ctypes.c_void_p] * len(args))
+    return int(method(table[slot])(pointer, *args))
+
+
+def data_object(files: list[Path]) -> int:
+    """Return the shell's IDataObject for some files, the one Explorer drags, or 0."""
+    if not files:
+        return 0
+    # The shell only offers CF_HDROP when the items are given relative to a
+    # folder, and not as full paths from the desktop.
+    folder = shell32.ILCreateFromPathW(os.path.commonpath([str(path.parent) for path in files]))
+    pidls = [shell32.ILCreateFromPathW(str(path)) for path in files]
+    try:
+        children = [shell32.ILFindChild(folder, pidl) for pidl in pidls if pidl and folder]
+        if not children or not all(children):
+            return 0
+        array = (ctypes.c_void_p * len(children))(*children)
+        found = ctypes.c_void_p()
+        failed = shell32.SHCreateDataObject(
+            folder, len(children), array, None, IID_IDATAOBJECT.bytes_le, ctypes.byref(found)
+        )
+        return 0 if failed else int(found.value or 0)
+    finally:
+        for pidl in [folder, *pidls]:
+            if pidl:
+                shell32.ILFree(pidl)
+
+
+def dragged_names(data: int) -> list[str]:
+    """Return the paths an IDataObject hands to whoever it is dropped on."""
+    # FORMATETC, then STGMEDIUM, as 64-bit Windows lays them out.
+    form = ctypes.create_string_buffer(
+        struct.pack("<H6xQIiI4x", CF_HDROP, 0, DVASPECT_CONTENT, -1, TYMED_HGLOBAL), 32
+    )
+    medium = ctypes.create_string_buffer(24)
+    if com_call(data, 3, ctypes.addressof(form), ctypes.addressof(medium)):
+        return []
+    drop = struct.unpack_from("<Q", medium, 8)[0]
+    names: list[str] = []
+    for index in range(shell32.DragQueryFileW(drop, 0xFFFFFFFF, None, 0)):
+        name = ctypes.create_unicode_buffer(1024)
+        shell32.DragQueryFileW(drop, index, name, 1024)
+        names.append(name.value)
+    ole32.ReleaseStgMedium(medium)
+    return names
+
+
+def drag_out(hwnd: int, files: list[Path]) -> int:
+    """Drag files out of the window as Explorer would, while the mouse button is still down.
+
+    Runs its own drag loop until the button is let go, so call it from a thread
+    that can wait. Returns what the drop did: 1 copied, 4 linked, 0 nothing.
+    """
+    ole32.OleInitialize(None)
+    data = data_object(files)
+    if not data:
+        return 0
+    effect = wintypes.DWORD(0)
+    try:
+        shell32.SHDoDragDrop(
+            hwnd or None, data, None, DROPEFFECT_COPY | DROPEFFECT_LINK, ctypes.byref(effect)
+        )
+    finally:
+        com_call(data, 2)  # Release
+    return int(effect.value)

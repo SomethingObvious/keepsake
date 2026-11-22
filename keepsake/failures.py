@@ -38,6 +38,8 @@ def needs_sign_in(message: str) -> bool:
         "authentication",
         "account",
         "redirect to login",
+        "401",
+        "unauthorized",
     )
 
 
@@ -96,12 +98,12 @@ def any_of(*needles: str) -> Callable[[str], bool]:
 RULES: tuple[Rule, ...] = (
     (
         any_of(*SEALED),
-        "Chrome locks its cookies away from other apps. Sign in under Settings > Sign-in instead.",
+        "Your browser locks its cookies away from other apps. Press Sign In to use Keepsake's own.",
     ),
     (any_of(*LOCKED), "The browser has its cookies open. Close it fully and try again."),
     (
         needs_sign_in,
-        "You need to be signed in for this. Sign in under Settings > Sign-in and try again.",
+        "This needs you signed in. Press Sign In, and it tries again once you close that window.",
     ),
     (
         any_of("private", "only available to", "members-only", "subscriber"),

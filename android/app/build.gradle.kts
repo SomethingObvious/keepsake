@@ -99,7 +99,7 @@ chaquopy {
             // Remove Text: the newest Chaquopy builds for Python 3.13. jpeglib has none, so JPEGs are encoded again.
             install("numpy==1.26.2")
             install("pillow==11.0.0")
-            for (extra in listOf("certifi", "mutagen", "requests", "websockets", "brotli", "pycryptodomex")) {
+            for (extra in listOf("certifi", "mutagen", "requests", "websockets", "brotli", "pycryptodomex", "segno")) {
                 install(extra)
             }
         }

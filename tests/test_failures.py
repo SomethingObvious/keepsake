@@ -9,8 +9,12 @@ from keepsake.failures import advice, bot_check, needs_sign_in, plainly, transie
     ("message", "expected"),
     [
         ("ERROR: [Instagram] ABC: login required", "signed in"),
+        (
+            "[instagram][error] HttpError: '401 Unauthorized' for 'https://www.instagram.com/api/'",
+            "signed in",
+        ),
         ("ERROR: [youtube] xyz: Sign in to confirm you're not a bot", "signed in"),
-        ("ERROR: Failed to decrypt with DPAPI", "Chrome locks"),
+        ("ERROR: Failed to decrypt with DPAPI", "locks its cookies"),
         ("ERROR: Could not copy Chrome cookie database", "Close it"),
         ("ERROR: [instagram] def: This video is private", "private"),
         ("ERROR: HTTP Error 429: Too Many Requests", "slower pace"),

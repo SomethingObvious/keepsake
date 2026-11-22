@@ -149,6 +149,7 @@ class Job:
         shown["nfiles"] = len(self.files)
         shown["first"] = (media or self.files or [""])[0]
         shown["video"] = next((path for path in self.files if kind(path) == "video"), "")
+        shown["signin"] = self.status == "failed" and "sign in" in self.advice.lower()
         return shown
 
     def saved(self) -> dict[str, object]:

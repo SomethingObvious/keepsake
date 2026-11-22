@@ -29,6 +29,7 @@
         <button type="button" class="tab" data-tab="history"><span data-i="clock"></span><span class="name">History</span></button>
         <button type="button" class="tab" data-tab="settings"><span data-i="sliders"></span><span class="name">Settings</span></button>
       </nav>
+      <button type="button" class="tab" id="phone-open" data-desktop title="Send links from your phone, and save downloads to it"><span data-i="phone"></span><span class="name">Phone Link</span><span class="phone-on" id="phone-on" hidden>On</span></button>
       <div class="ready" id="app-ready" hidden>
         <strong id="app-ready-text">An update is ready</strong>
         <button type="button" class="btn primary small" id="app-restart">Restart to update</button>
@@ -498,6 +499,7 @@
             <button type="button" class="btn ghost small" id="lib-none">Clear Selection</button>
             <span class="grow"></span>
             <button type="button" class="btn small" id="lib-add"><span data-i="playlist"></span><span class="label">Add to Playlist</span></button>
+            <button type="button" class="btn small" id="lib-phone" data-desktop><span data-i="phone"></span><span class="label">Send to Phone</span></button>
             <button type="button" class="btn small" id="lib-delete"><span data-i="trash"></span><span class="label">Move to Recycle Bin</span></button>
           </div>
           <div class="empty" id="libempty" hidden>
@@ -894,6 +896,22 @@
         <div class="actions">
           <button type="button" class="btn primary" id="setup-text-go">Set Up</button>
           <button type="submit" class="btn ghost" value="close" id="setup-text-close">Not Now</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="phone" aria-labelledby="phone-title">
+      <form method="dialog">
+        <h2 class="dialog-title" id="phone-title">Phone Link</h2>
+        <p class="dialog-say" id="phone-say">Point your phone's camera at this. Links sent from it download here, and it can save your latest downloads. It has to be on the same Wi-Fi.</p>
+        <div class="phone-qr" id="phone-qr"></div>
+        <p class="phone-url" id="phone-url"></p>
+        <div class="phone-zone" id="phone-zone"><strong>Send Files to Your Phone</strong><span>Drag them here, or pick them in the Library and press Send to Phone.</span></div>
+        <ul class="phone-sent" id="phone-sent"></ul>
+        <div class="actions">
+          <button type="submit" class="btn primary" value="close">Close</button>
+          <button type="button" class="btn" id="phone-off">Turn Off</button>
+          <button type="button" class="btn ghost" id="phone-clear" hidden>Clear Sent Files</button>
         </div>
       </form>
     </dialog>

@@ -131,6 +131,7 @@ interface JobView {
   errors: number;
   sub: string;
   repairable: boolean;
+  signin: boolean;
   retry_at: number;
   attempts: number;
   job_kind: string;
@@ -443,6 +444,10 @@ interface KeepsakeApi {
   archive_entries(name: string): Promise<string[]>;
   archive_forget(name: string, lines: string[]): Promise<number>;
   sign_in(url: string): Promise<boolean>;
+  phone(action?: "on" | "off" | "clear"): Promise<PhoneLink>;
+  send_to_phone(paths: string[]): Promise<PhoneLink>;
+  take_drop(where: string): Promise<Dropped>;
+  drag_out(paths: string[]): Promise<number>;
   sign_ins(): Promise<SignIn[]>;
   forget_sign_in(site: string): Promise<SignIn[]>;
   update_tools(pin: string): Promise<boolean>;
@@ -450,7 +455,29 @@ interface KeepsakeApi {
   restart(): Promise<null>;
 }
 
+interface PhoneLink {
+  on: boolean;
+  url: string;
+  qr: string;
+  sent: { name: string; path: string }[];
+  error?: string;
+}
+
+interface Dropped {
+  phone?: PhoneLink;
+  links?: string;
+  taken?: string[];
+  cookies?: string;
+  settings?: Settings;
+}
+
+/** WebView2's bridge, which hands the window's side real files and not just their names. */
+interface WebviewBridge {
+  postMessageWithAdditionalObjects(message: string, objects: FileList): void;
+}
+
 interface Window {
+  chrome?: { webview?: WebviewBridge };
   pywebview: { api: KeepsakeApi };
   keepsakeMedia?: (action: string, value?: number) => Promise<void>;
 }

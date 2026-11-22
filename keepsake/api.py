@@ -31,7 +31,7 @@ from keepsake import (
     winapi,
 )
 from keepsake.app import App, known
-from keepsake.links import extract_urls, kind
+from keepsake.links import LINK_FILES, extract_urls, kind
 from keepsake.options import BUILT_IN_PRESETS, DEFAULTS, MODES, one_folder, own_folders, per_job
 from keepsake.subscriptions import overrides_from
 
@@ -703,6 +703,68 @@ class Api:
         """Forget a sign-in."""
         cookies.forget(as_text(site))
         return cookies.sign_ins()
+
+    # --- the phone link, and files dragged in and out ---
+
+    def phone(self, action: object = "") -> Data:
+        """Turn the phone link on or off, or say how it is."""
+        link = self._app.phone
+        match as_text(action):
+            case "on":
+                try:
+                    return link.start()
+                except OSError as problem:
+                    return {"on": False, "error": str(problem)}
+            case "off":
+                return link.stop()
+            case "clear":
+                return link.unsend()
+            case _:
+                return link.status()
+
+    def send_to_phone(self, paths: object) -> Data:
+        """Offer downloaded files to the phone."""
+        found = [known(self._app, as_text(raw)) for raw in as_ids(paths)]
+        return self._app.phone.send([path for path in found if path])
+
+    def take_drop(self, where: object) -> Data:
+        """Act on files just dropped on the window.
+
+        Dropped on the phone link, they are offered to the phone. Anywhere else,
+        pictures, videos and sounds are copied into the library, a cookies.txt
+        becomes the sign-in, and the links in any other text file are returned.
+        """
+        app = self._app
+        dropped, app.dropped = app.dropped, []
+        files = [Path(raw) for raw in dict.fromkeys(dropped) if Path(raw).is_file()]
+        if as_text(where) == "phone":
+            return {"phone": app.phone.send(files)}
+        links: list[str] = []
+        taken: list[str] = []
+        signed = ""
+        for path in files:
+            if kind(path):
+                if app.take_in(path) != path:
+                    taken.append(path.name)
+            elif path.suffix.lower() in LINK_FILES and path.stat().st_size <= LINK_FILE_LIMIT:
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if text.startswith(("# Netscape HTTP Cookie File", "# HTTP Cookie File")):
+                    app.save_settings({"cookies": "file", "cookie_file": str(path)})
+                    signed = path.name
+                else:
+                    links += extract_urls(text)
+        return {
+            "links": "\n".join(links),
+            "taken": taken,
+            "cookies": signed,
+            "settings": app.options.dump(),
+        }
+
+    def drag_out(self, paths: object) -> int:
+        """Drag downloaded files out of the window as Explorer would, until the button is let go."""
+        found = [known(self._app, as_text(raw)) for raw in as_ids(paths)]
+        files = [path for path in found if path and path.is_file()]
+        return winapi.drag_out(self._app.hwnd, files) if files else 0
 
     # --- updates ---
 

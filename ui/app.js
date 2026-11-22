@@ -57,6 +57,7 @@ const ICONS = {
   maximize: '<rect x="4.5" y="4.5" width="15" height="15" rx="2"/>',
   restore: '<rect x="4.5" y="7.5" width="12" height="12" rx="2"/><path d="M7.5 7.5v-1a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-1"/>',
   close: '<path d="m4.5 4.5 15 15m0-15-15 15"/>',
+  phone: '<rect x="7" y="3.5" width="10" height="17" rx="2"/><path d="M11 17.5h2"/>',
 };
 
 /** @param {string} name */
@@ -2173,7 +2174,8 @@ function actions(j) {
     case "paused":
       return actButton("retry", "play", "Resume", "accent") + actButton("remove", "x", "Remove", "warn") + log;
     case "failed":
-      return `${j.repairable ? '<button type="button" class="btn small primary" data-act="repair" title="Clear the cache, get the newest yt-dlp and try again">Repair</button>' : ""}<button type="button" class="btn small" data-act="retry">Try Again</button>${
+      return `${j.repairable ? '<button type="button" class="btn small primary" data-act="repair" title="Clear the cache, get the newest yt-dlp and try again">Repair</button>' : ""}${
+        j.signin ? `<button type="button" class="btn small${j.repairable ? "" : " primary"}" data-act="signin" title="Sign in to ${esc(j.site)} in a window of Keepsake's own">Sign In</button>` : ""}<button type="button" class="btn small" data-act="retry">Try Again</button>${
         actButton("copy", "copy", "Copy link")}${log}${actButton("remove", "x", "Remove", "warn")}`;
     case "cancelled":
       return actButton("retry", "refresh", "Start again") + actButton("remove", "x", "Remove", "warn");
@@ -2204,6 +2206,7 @@ function card(j) {
   el.sig = sig;
   const partial = j.status === "done" && j.errors > 0;
   el.className = `job ${j.status}${partial ? " partial" : ""}${S.picked.has(j.id) ? " picked" : ""}`;
+  el.draggable = DESKTOP && Boolean(j.first);
   const pick = /** @type {HTMLInputElement} */ ($(".pick", el));
   pick.checked = S.picked.has(j.id);
   pick.setAttribute("aria-label", `Select ${j.title || j.url}`);
@@ -2228,7 +2231,7 @@ function card(j) {
   } else if (partial) {
     why.innerHTML = `<b>The rest are saved.</b><span class="said">${j.said ? `The site said: ${esc(j.said)}` : "Details are in the log."}</span>`;
   }
-  const key = j.status + String(j.repairable) + String(partial);
+  const key = j.status + String(j.repairable) + String(j.signin) + String(partial);
   if (el.status !== key) {
     el.status = key;
     $(".acts", el).innerHTML = actions(j);
@@ -2393,6 +2396,9 @@ async function jobAction(act, j) {
       await api().repair(j.id);
       toast("Repairing");
       return;
+    case "signin":
+      await signIn(j.site || j.url);
+      return;
     default:
       await api().act(act, [j.id]);
   }
@@ -2400,6 +2406,15 @@ async function jobAction(act, j) {
 
 function bindQueue() {
   const list = $("#queue");
+  // A finished row drags its file out to Explorer, a chat or another app.
+  on(list, "dragstart", (event) => {
+    const jobEl = event.target instanceof Element ? event.target.closest(".job") : null;
+    const j = S.state?.jobs.find((x) => x.id === (jobEl instanceof HTMLElement ? jobEl.dataset["id"] : ""));
+    event.preventDefault();
+    if (j?.first) {
+      void dragOut([j.first]);
+    }
+  });
   on(list, "click", async (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const jobEl = target?.closest(".job");
@@ -3073,7 +3088,7 @@ function renderLibrary() {
       : f.kind === "video" ? `${thumb} data-video>${known ? "" : icon("film")}` : `<span class="wave" data-path="${esc(f.path)}"></span>${icon("music")}`;
     const where = f.folder === "." ? f.name : `${f.folder}\\${f.name}`;
     const picked = S.libPicked.has(f.path);
-    return `<button type="button" class="tile${picked ? " picked" : ""}" data-i="${String(i)}" aria-label="${S.libPicking ? "Pick" : "View"} ${esc(f.name)}"${S.libPicking ? ` aria-pressed="${String(picked)}"` : ""}><span class="ph">${media}<span class="tick">${icon("check")}</span><span class="kind"><i class="code ${CODE[f.kind] ?? "c-wait"}"></i>${f.serial ? `${String(f.serial).padStart(4, "0")} ` : ""}${esc(ext)}</span></span>
+    return `<button type="button" class="tile${picked ? " picked" : ""}" data-i="${String(i)}"${DESKTOP ? ' draggable="true"' : ""} aria-label="${S.libPicking ? "Pick" : "View"} ${esc(f.name)}"${S.libPicking ? ` aria-pressed="${String(picked)}"` : ""}><span class="ph">${media}<span class="tick">${icon("check")}</span><span class="kind"><i class="code ${CODE[f.kind] ?? "c-wait"}"></i>${f.serial ? `${String(f.serial).padStart(4, "0")} ` : ""}${esc(ext)}</span></span>
       <span class="cap"><span class="n" title="${esc(where)}">${esc(f.name)}</span><span class="m">${esc(bytes(f.size))}, ${esc(ago(f.time))}</span></span></button>`;
   }).join("");
   $("#libempty").hidden = items.length > 0;
@@ -3229,6 +3244,10 @@ function bindLibrary() {
     playFiles(libItems(), named[S.libFilter] ?? "Library", "", undefined, false);
   });
   on($("#lib-add"), "click", () => addToList([...S.libPicked]));
+  on($("#lib-phone"), "click", async () => {
+    renderPhone(await api().send_to_phone([...S.libPicked]));
+    await openPhone();
+  });
   on($("#lb-add"), "click", () => addToList(current() ? [current()?.path ?? ""] : []));
   bindLists();
 }
@@ -3343,9 +3362,17 @@ function bindHold() {
       event.preventDefault();
     }
   });
-  // A thumbnail dragged with the mouse would otherwise carry off the picture instead of sliding.
+  // A tile dragged with the mouse carries its file out, or every picked file if it is one of them.
+  // After a hold the mouse is sliding to pick instead.
   on(grid, "dragstart", (event) => {
     event.preventDefault();
+    const tile = event.target instanceof Element ? event.target.closest(".tile") : null;
+    const f = tile instanceof HTMLElement ? libItems()[Number(tile.dataset["i"])] : undefined;
+    if (slide || !f) {
+      return;
+    }
+    end();
+    void dragOut(S.libPicked.has(f.path) ? [...S.libPicked] : [f.path]);
   });
   // The button let go after a hold is not also a click that opens or unpicks the tile.
   grid.addEventListener("click", (event) => {
@@ -5433,6 +5460,79 @@ function bindHistory() {
   });
 }
 
+/* ============================== phone link and files dragged in and out ============================== */
+
+const DESKTOP = document.documentElement.dataset["platform"] !== "android";
+
+/** @param {string[]} paths */
+async function dragOut(paths) {
+  await api().drag_out(paths);
+}
+
+/**
+ * Hands dropped files over with their real paths, which only the window's own side can read.
+ * @param {FileList} files
+ * @param {WebviewBridge} webview
+ */
+async function takeDrop(files, webview) {
+  const phone = /** @type {HTMLDialogElement} */ ($("#phone")).open;
+  webview.postMessageWithAdditionalObjects("FilesDropped", files);
+  const got = await api().take_drop(phone ? "phone" : "");
+  if (got.phone) {
+    renderPhone(got.phone);
+    return;
+  }
+  if (got.cookies) {
+    S.settings = got.settings ?? S.settings;
+    paintSettings();
+    toast(`Downloads now sign in with ${got.cookies}`);
+  }
+  if (got.taken?.length) {
+    toast(got.taken.length === 1 ? `Added ${got.taken[0] ?? ""} to the Library` : `Added ${String(got.taken.length)} files to the Library`);
+    if (S.tab === "library") {
+      await loadLibrary();
+    }
+  }
+  if (got.links) {
+    show("downloads");
+    urls().value = `${urls().value.trim()}\n${got.links}`.trim();
+    grow();
+    urls().focus();
+  }
+}
+
+/** @param {PhoneLink} link */
+function renderPhone(link) {
+  $("#phone-on").hidden = !link.on;
+  $("#phone-qr").innerHTML = link.qr;
+  $("#phone-url").textContent = link.url;
+  if (link.error) {
+    $("#phone-say").textContent = `Couldn't turn the phone link on. ${link.error}. Is this computer on a network?`;
+  }
+  $("#phone-sent").innerHTML = link.sent.map((f) => `<li title="${esc(f.path)}">${esc(f.name)}</li>`).join("");
+  $("#phone-clear").hidden = link.sent.length === 0;
+  $("#phone-off").hidden = !link.on;
+}
+
+async function openPhone() {
+  const dialog = /** @type {HTMLDialogElement} */ ($("#phone"));
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+  renderPhone(await api().phone("on"));
+}
+
+function bindPhone() {
+  on($("#phone-open"), "click", openPhone);
+  on($("#phone-off"), "click", async () => {
+    renderPhone(await api().phone("off"));
+    /** @type {HTMLDialogElement} */ ($("#phone")).close();
+  });
+  on($("#phone-clear"), "click", async () => {
+    renderPhone(await api().phone("clear"));
+  });
+}
+
 /* ============================== settings extras ============================== */
 
 const QUICK_SITES = ["youtube.com", "instagram.com", "x.com", "tiktok.com", "reddit.com", "facebook.com", "pixiv.net", "patreon.com", "twitch.tv", "bilibili.com"];
@@ -5842,18 +5942,26 @@ function bindKeys() {
   // A link dragged in from a browser fills the box instead of navigating the window to it.
   on(document, "dragover", (event) => {
     event.preventDefault();
-    $("#composer").classList.add("drop");
+    const phone = /** @type {HTMLDialogElement} */ ($("#phone")).open;
+    $(phone ? "#phone-zone" : "#composer").classList.add(phone ? "over" : "drop");
   });
   on(document, "dragleave", (event) => {
     if (!event.relatedTarget) {
       $("#composer").classList.remove("drop");
+      $("#phone-zone").classList.remove("over");
     }
   });
   on(document, "drop", async (event) => {
     event.preventDefault();
     $("#composer").classList.remove("drop");
+    $("#phone-zone").classList.remove("over");
     const data = event.dataTransfer;
     if (!data) {
+      return;
+    }
+    const webview = window.chrome?.webview;
+    if (data.files.length && webview && DESKTOP) {
+      await takeDrop(data.files, webview);
       return;
     }
     const file = data.files[0];
@@ -5912,6 +6020,7 @@ bindQueue();
 bindSearch();
 bindSubs();
 bindLibrary();
+bindPhone();
 bindViewer();
 bindHistory();
 bindSettingsExtras();

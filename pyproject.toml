@@ -46,6 +46,10 @@ ignore = [
 "keepsake/eraser.py" = ["PLC0415"]
 # Every URL the setup opens is a pinned https constant written in that file.
 "keepsake/textremoval.py" = ["S310"]
+# The phone link listens on every interface because the phone is elsewhere on
+# the network. It is on only while the user has turned it on, and every request
+# has to carry the secret code from the QR.
+"keepsake/phone.py" = ["S104"]
 # These open https constants written in the file, or the download links GitHub's
 # releases API gives for Keepsake's own releases.
 "keepsake/tools.py" = ["S310"]

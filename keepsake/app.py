@@ -1,6 +1,7 @@
 """The running program: settings, the window, the tray, the clock and closing down."""
 
 import os
+import shutil
 import threading
 import time
 import winsound
@@ -12,7 +13,7 @@ import pystray
 import webview
 from PIL import Image
 
-from keepsake import APP, cookies, paths, process, store, tools, winapi
+from keepsake import APP, cookies, paths, phone, process, store, tools, winapi
 from keepsake.downloads import Queue
 from keepsake.eraser import Editor
 from keepsake.jobs import Job
@@ -63,6 +64,8 @@ class App:
         self.clip_serial: int | None = None
         self.title = APP
         self.last_slow = 0.0
+        self.phone = phone.Link(self.add_from_phone, self.recent_files)
+        self.dropped: list[str] = []
 
     # --- settings and presets ---
 
@@ -279,6 +282,25 @@ class App:
         ready = getattr(view, "CoreWebView2InitializationCompleted", None)
         if ready is not None:
             ready += allow_drag
+            ready += self.hear_drops
+
+    def hear_drops(self, sender: object, _args: object) -> None:
+        """Keep the paths of files dropped on the page, which the page itself is never told."""
+        core = getattr(sender, "CoreWebView2", None)
+        received = getattr(core, "WebMessageReceived", None)
+        if received is None:
+            return
+
+        def heard(_sender: object, args: object) -> None:
+            # The page posts this with the dropped files, then asks for them.
+            if getattr(args, "WebMessageAsJson", "") != '"FilesDropped"':
+                return
+            for item in cast("list[object]", list(getattr(args, "AdditionalObjects", None) or [])):
+                path = getattr(item, "Path", None)
+                if isinstance(path, str):
+                    self.dropped.append(path)
+
+        received += heard
 
     def shown(self) -> None:
         """Dress the window once Windows has made it."""
@@ -334,6 +356,47 @@ class App:
             "documents": o.text_folder,
         }
         return {kind: Path(folder.strip() or o.folder) for kind, folder in chosen.items()}
+
+    def recent_files(self) -> list[Path]:
+        """Return the downloaded files still on disk, newest first."""
+        found: list[Path] = []
+        for entry in self.queue.history.entries[:200]:
+            names = entry.get("files")
+            listed = cast("list[object]", names) if isinstance(names, list) else []
+            found.extend(Path(str(name)) for name in listed if kind(str(name)))
+        return [path for path in found if path.is_file()]
+
+    def add_from_phone(self, text: str) -> int:
+        """Queue the links sent from the phone link's page and return how many there were."""
+        found = extract_urls(text)
+        for url in found:
+            self.queue.add(url, self.options.mode, self.options)
+        if found:
+            self.notify(
+                "Sent from your phone", found[0] if len(found) == 1 else f"{len(found)} links"
+            )
+        return len(found)
+
+    def take_in(self, source: Path) -> Path:
+        """Copy a picture, video or sound into its download folder, or return it if it is there."""
+        folder = self.folders()[
+            {"video": "videos", "audio": "music"}.get(kind(source) or "", "pictures")
+        ]
+        if source.resolve().is_relative_to(folder.resolve()):
+            return source
+        folder.mkdir(parents=True, exist_ok=True)
+        number = 1
+        while True:
+            target = folder / (
+                source.name if number == 1 else f"{source.stem} ({number}){source.suffix}"
+            )
+            try:
+                target.touch(exist_ok=False)
+            except FileExistsError:
+                number += 1
+            else:
+                shutil.copy2(source, target)
+                return target
 
     def latest_file(self) -> Path | None:
         """Return the newest downloaded file still on disk."""
@@ -438,6 +501,12 @@ class App:
             if seen:
                 cookies.write_jar(cookies.jars() / f"{site}.txt", seen.values())
                 self.notify("Signed in", f"Downloads from {site} will use this session.")
+                stuck = [
+                    job.id
+                    for job in list(self.queue.jobs.values())
+                    if job.status == "failed" and site_of(job.url) == site
+                ]
+                self.queue.each(stuck, self.queue.retry)
 
         window.events.closed += closed
         threading.Thread(target=watch, daemon=True, name="sign-in").start()
@@ -459,6 +528,7 @@ class App:
             return False  # cancels the close
         if not self.closed:
             self.closed = True
+            self.phone.stop()
             self.queue.save()  # before stopping anything: running jobs come back running
             self.queue.stop_all()
         return None

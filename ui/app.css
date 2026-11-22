@@ -4132,6 +4132,81 @@
     color: var(--warn);
   }
 
+  /* The phone link. Its QR code stays black on white, which phone cameras read best. */
+  #phone-open {
+    margin-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  .phone-on {
+    margin-left: auto;
+    color: var(--code-text);
+  }
+
+  .phone-qr {
+    width: 220px;
+    margin: 16px auto 8px;
+    padding: 8px;
+    background: #fff;
+    line-height: 0;
+  }
+
+  .phone-qr:empty {
+    display: none;
+  }
+
+  .phone-qr svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .phone-url {
+    margin: 0;
+    color: var(--text-dim);
+    font: 12px var(--mono);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .phone-zone {
+    display: grid;
+    gap: 4px;
+    margin-top: 16px;
+    padding: 18px;
+    border: 1px dashed var(--edge);
+    color: var(--text-dim);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .phone-zone strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .phone-zone.over {
+    border-style: solid;
+    border-color: var(--ink);
+  }
+
+  .phone-sent {
+    max-height: 140px;
+    margin: 8px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .phone-sent li {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .keys {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -4329,6 +4404,10 @@
   /* One column: the page, and the index as a row of tabs along the bottom, under the thumb.
     A phone on its side is wide but short, and a desktop window is never under 640px tall. */
   @media (width <= 720px), (height <= 500px) {
+    #phone-open {
+      display: none;
+    }
+
     body {
       grid-template-rows: var(--bar) minmax(0, 1fr) auto;
       grid-template-columns: minmax(0, 1fr);
