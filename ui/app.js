@@ -3070,7 +3070,7 @@ function libItems() {
 
 function renderLibrary() {
   const lists = S.libFilter === "lists";
-  for (const el of [$("#grid"), $("#lib-select"), $("#lib-play"), $("#libsort"), $("#library .search")]) {
+  for (const el of [$("#grid"), $("#lib-select"), $("#lib-play"), $("#lib-folder"), $("#libsort"), $("#library .search")]) {
     el.hidden = lists;
   }
   $("#lists").hidden = !lists;
@@ -3472,11 +3472,11 @@ function renderLists() {
 
 function listOverview() {
   const rows = S.lists.map((p) => `<div class="list-row" data-list="${esc(p.id)}">
-    <button type="button" class="list-open" data-l="open">${icon("playlist")}<span class="n">${esc(p.name)}</span><span class="c">${fileCount(p.files.length)}</span></button>
+    <button type="button" class="list-open" data-l="open">${icon("folder")}<span class="n">${esc(p.name)}</span><span class="c">${fileCount(p.files.length)}</span></button>
     <button type="button" class="icon-btn" data-l="play" title="Play" aria-label="Play ${esc(p.name)}"${p.files.length ? "" : " disabled"}>${icon("play")}</button>
     <button type="button" class="icon-btn" data-l="shuffle" title="Shuffle" aria-label="Shuffle ${esc(p.name)}"${p.files.length ? "" : " disabled"}>${icon("shuffle")}</button></div>`).join("");
-  const empty = '<div class="empty"><strong>No playlists yet</strong><p>Press Select, pick some videos or sounds, then Add to Playlist. A file open in the viewer can be added the same way.</p></div>';
-  return `<div class="lists-head"><button type="button" class="btn" data-l="new">${icon("plus")}New Playlist</button></div>${rows || empty}`;
+  const empty = '<div class="empty"><strong>No folders yet</strong><p>Press Select, pick some videos or sounds, then Add to Folder. A file open in the viewer can be added the same way.</p></div>';
+  return `<div class="lists-head"><button type="button" class="btn" data-l="new">${icon("plus")}New Folder</button></div>${rows || empty}`;
 }
 
 /** @param {Playlist} p */
@@ -3490,13 +3490,13 @@ function listDetail(p) {
       <button type="button" class="grip" data-l="grip" title="Drag to move it, or use the arrow keys" aria-label="Move ${esc(name)}">${icon("grip")}</button>
       <span class="no">${String(i + 1).padStart(2, "0")}</span><i class="code ${code}" role="img" aria-label="${f ? CODE_NAME[code] ?? "Not known yet" : "Missing"}"></i>
       <button type="button" class="list-play" data-l="from"${f ? "" : " disabled"}><span class="n">${esc(name)}</span>${f ? "" : '<span class="m">Not in the library any more</span>'}</button>
-      <button type="button" class="icon-btn" data-l="drop" title="Take it out of the playlist" aria-label="Take ${esc(name)} out">${icon("x")}</button></div>`;
+      <button type="button" class="icon-btn" data-l="drop" title="Take it out of the folder" aria-label="Take ${esc(name)} out">${icon("x")}</button></div>`;
   }).join("");
   const none = p.files.length ? "" : " disabled";
   const resume = p.at > 0 && p.at < p.files.length ? `<button type="button" class="btn" data-l="resume">Carry On from ${String(p.at + 1)}</button>` : "";
-  const empty = '<div class="empty"><strong>Nothing in it yet</strong><p>Pick files in the library with Select and press Add to Playlist, or add the one open in the viewer.</p></div>';
+  const empty = '<div class="empty"><strong>Nothing in it yet</strong><p>Pick files in the library with Select and press Add to Folder, or add the one open in the viewer.</p></div>';
   return `<div class="list-top">
-      <button type="button" class="btn ghost small" data-l="back">${icon("left")}All Playlists</button>
+      <button type="button" class="btn ghost small" data-l="back">${icon("left")}All Folders</button>
       <div class="list-title"><h2 class="list-name">${esc(p.name)}</h2><span class="sub">${fileCount(p.files.length)}</span></div>
       <div class="list-acts">
         <button type="button" class="btn primary" data-l="play"${none}>${icon("play")}Play</button>${resume}
@@ -3517,7 +3517,7 @@ async function saveList(p) {
 async function deleteList(button, p) {
   if (!button.classList.contains("confirming")) {
     button.classList.add("confirming");
-    $(".label", button).textContent = "Delete the Playlist?";
+    $(".label", button).textContent = "Delete the Folder?";
     window.setTimeout(() => {
       button.classList.remove("confirming");
       $(".label", button).textContent = "Delete";
@@ -3563,11 +3563,11 @@ async function addToList(paths) {
   const known = filesByPath();
   const playable = paths.filter((path) => known.get(path)?.kind !== "image");
   if (!playable.length) {
-    toast("Playlists hold videos and sounds, not pictures");
+    toast("Folders hold videos and sounds, not pictures");
     return;
   }
   const dialog = /** @type {HTMLDialogElement} */ ($("#pick-list"));
-  $("#list-choices").innerHTML = S.lists.map((p) => `<button type="submit" class="list-choice" value="${esc(p.id)}">${icon("playlist")}<span class="n">${esc(p.name)}</span><span class="c">${fileCount(p.files.length)}</span></button>`).join("");
+  $("#list-choices").innerHTML = S.lists.map((p) => `<button type="submit" class="list-choice" value="${esc(p.id)}">${icon("folder")}<span class="n">${esc(p.name)}</span><span class="c">${fileCount(p.files.length)}</span></button>`).join("");
   $("#list-choices").hidden = !S.lists.length;
   /** @type {HTMLInputElement} */ ($("#new-list-name")).value = "";
   dialog.returnValue = "";
@@ -3595,11 +3595,83 @@ async function addToList(paths) {
   toast(fresh.length ? `Added ${fileCount(fresh.length)} to ${p.name}${pictures}` : `Already in ${p.name}${pictures}`);
 }
 
+/** Rename or Delete for a folder, from holding it on a phone or a right click. @param {string} id */
+async function listMenu(id) {
+  const p = S.lists.find((each) => each.id === id);
+  const dialog = /** @type {HTMLDialogElement} */ ($("#list-menu"));
+  if (!p || dialog.open) {
+    return;
+  }
+  $("#list-menu-title").textContent = p.name;
+  dialog.dataset["list"] = id;
+  $("#list-menu-delete").classList.remove("confirming");
+  $("#list-menu-delete .label").textContent = "Delete";
+  dialog.showModal();
+  await new Promise((resolve) => {
+    dialog.addEventListener("close", resolve, { once: true });
+  });
+  if (dialog.returnValue === "rename") {
+    const name = await ask("Rename the folder", p.name);
+    if (name) {
+      await saveList({ ...p, name });
+    }
+  }
+}
+
 function bindLists() {
   const panel = $("#lists");
+  let held = false;
+  on(panel, "pointerdown", (event) => {
+    const row = event.target instanceof Element ? event.target.closest(".list-row") : null;
+    if (!(row instanceof HTMLElement) || event.button !== 0) {
+      return;
+    }
+    held = false;
+    const [x, y] = [event.clientX, event.clientY];
+    const timer = window.setTimeout(() => {
+      held = true;
+      void listMenu(row.dataset["list"] ?? "");
+    }, HOLD);
+    const stop = (/** @type {PointerEvent} */ moved) => {
+      // Moving before the hold is up is a scroll.
+      if (moved.type === "pointermove" && Math.hypot(moved.clientX - x, moved.clientY - y) <= 10) {
+        return;
+      }
+      window.clearTimeout(timer);
+      for (const type of ["pointermove", "pointerup", "pointercancel"]) {
+        panel.removeEventListener(type, /** @type {EventListener} */ (stop));
+      }
+    };
+    for (const type of ["pointermove", "pointerup", "pointercancel"]) {
+      panel.addEventListener(type, /** @type {EventListener} */ (stop));
+    }
+  });
+  on(panel, "contextmenu", (event) => {
+    const row = event.target instanceof Element ? event.target.closest(".list-row") : null;
+    if (row instanceof HTMLElement) {
+      event.preventDefault();
+      void listMenu(row.dataset["list"] ?? "");
+    }
+  });
+  on($("#list-menu-delete"), "click", async (event) => {
+    const dialog = /** @type {HTMLDialogElement} */ ($("#list-menu"));
+    const id = dialog.dataset["list"];
+    const p = S.lists.find((each) => each.id === id);
+    if (p) {
+      await deleteList(/** @type {HTMLElement} */ (event.currentTarget), p);
+    }
+    if (!S.lists.some((each) => each.id === id)) {
+      dialog.close("deleted");
+    }
+  });
   on(panel, "click", async (event) => {
     const button = event.target instanceof Element ? event.target.closest("[data-l]") : null;
     if (!(button instanceof HTMLElement)) {
+      return;
+    }
+    // The click that ends a hold is not a press on the folder.
+    if (held) {
+      held = false;
       return;
     }
     const row = button.closest("[data-list]");
@@ -3608,7 +3680,7 @@ function bindLists() {
     const index = Number(button.closest(".list-item")?.getAttribute("data-i") ?? "-1");
     const act = button.dataset["l"] ?? "";
     if (act === "new") {
-      const name = await ask("Name the new playlist");
+      const name = await ask("Name the new folder");
       if (name) {
         S.lists = await api().save_playlist({ name, files: [] });
         S.listOpen = S.lists.at(-1)?.id ?? "";
@@ -3627,7 +3699,7 @@ function bindLists() {
     if (["play", "shuffle", "from", "resume"].includes(act)) {
       playList(p, act === "from" ? index : act === "resume" ? p.at : act === "shuffle" ? -1 : 0, act === "shuffle");
     } else if (act === "rename") {
-      const name = await ask("Rename the playlist", p.name);
+      const name = await ask("Rename the folder", p.name);
       if (name) {
         await saveList({ ...p, name });
       }
