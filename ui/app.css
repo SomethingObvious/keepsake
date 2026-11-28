@@ -4246,6 +4246,9 @@
   #toast.on {
     opacity: 1;
     transform: translate(-50%, 0);
+  }
+
+  #toast.on:has(button) {
     pointer-events: auto;
   }
 

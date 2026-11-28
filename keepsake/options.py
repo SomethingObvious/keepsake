@@ -155,6 +155,7 @@ class Options:
     preview_playback: str = "360"  # 360 | 240 | 144 | sound | off
     background_play: bool = True  # keeps playing out of sight, the screen off on a phone
     media_controls: bool = True  # a player in the phone's notification bar and lock screen
+    open_inside: bool = True  # a phone opens a finished download in the viewer, not another app
     skip_back: int = 10  # seconds the player's back button and J go
     skip_forward: int = 10  # and its forward button and L
     last_update: float = 0.0

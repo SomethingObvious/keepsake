@@ -182,6 +182,10 @@ function toast(text, action) {
     });
     box.append(button);
   }
+  // A phone's viewer has its buttons on top and the clip tools below, so the note sits on the picture above the timeline.
+  const line = document.querySelector("#lightbox:not([hidden]) .timeline");
+  const top = line && window.matchMedia("(width <= 720px), (height <= 500px)").matches ? line.getBoundingClientRect().top - box.offsetHeight - 16 : -1;
+  box.style.top = top > 60 && top < window.innerHeight - 120 ? `${String(top)}px` : "";
   box.classList.add("on");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
@@ -2373,7 +2377,9 @@ async function jobAction(act, j) {
       return;
     }
     case "open":
-      await api().open_path(j.first);
+      if (DESKTOP || !S.settings.open_inside || !(await viewFile(j.first))) {
+        await api().open_path(j.first);
+      }
       return;
     case "reveal":
       await revealFile(j.first);
@@ -3882,10 +3888,25 @@ const box = {
   art: /** @type {{ path: string, picture: string, wave: string } | null} */ (null),
 };
 
-/** @param {number} index */
-function openBox(index) {
+/** Opens a file in the viewer, or returns false when the library has no such file. @param {string} path */
+async function viewFile(path) {
+  if (!S.lib.some((f) => f.path === path)) {
+    await loadLibrary();
+  }
+  for (const list of [libItems(), S.lib]) {
+    const index = list.findIndex((f) => f.path === path);
+    if (index >= 0) {
+      openBox(index, list);
+      return true;
+    }
+  }
+  return false;
+}
+
+/** @param {number} index @param {LibFile[]} [list] */
+function openBox(index, list = libItems()) {
   box.i = index;
-  box.list = libItems();
+  box.list = list;
   box.source = box.list;
   box.start = 0;
   box.end = 0;
