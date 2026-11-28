@@ -55,8 +55,8 @@ android {
         applicationId = "com.somethingobvious.keepsake"
         minSdk = 30
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.7.2"
+        versionCode = 22
+        versionName = "1.7.3"
         ndk {
             // Chaquopy's Python 3.13 and the FFmpeg build are 64-bit ARM only.
             abiFilters += listOf("arm64-v8a")

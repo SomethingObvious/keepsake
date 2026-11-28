@@ -3896,6 +3896,7 @@ async function viewFile(path) {
   for (const list of [libItems(), S.lib]) {
     const index = list.findIndex((f) => f.path === path);
     if (index >= 0) {
+      show("library");
       openBox(index, list);
       return true;
     }
