@@ -2442,6 +2442,9 @@ function bindQueue() {
     if (button instanceof HTMLElement && j) {
       await jobAction(button.dataset["act"] ?? "", j);
       await poll();
+    } else if (!DESKTOP && j?.status === "done" && j.first && !target?.closest("pre.log")) {
+      // A phone's finger lands on the title, not the small Open button beside the link to the page.
+      await jobAction("open", j);
     }
   });
   for (const button of $$("[data-all]")) {
@@ -3216,6 +3219,10 @@ function bindLibrary() {
   on($("#grid"), "click", (event) => {
     const tile = event.target instanceof Element ? event.target.closest(".tile") : null;
     if (!(tile instanceof HTMLElement)) {
+      // A click between the tiles lets go of the picks, as in Explorer.
+      if (S.libPicking) {
+        $("#lib-none").click();
+      }
       return;
     }
     const index = Number(tile.dataset["i"]);
@@ -3272,7 +3279,8 @@ function pickFiles(index, range) {
     }
   }
   S.libLast = index;
-  S.libPicking = true;
+  // Unpicking the last one leaves picking, or every click after it would still pick.
+  S.libPicking = S.libPicked.size > 0;
   renderLibrary();
 }
 
@@ -3318,13 +3326,19 @@ function bindHold() {
   };
   const end = () => {
     window.clearTimeout(press?.timer);
+    const emptied = slide && !S.libPicked.size;
     press = null;
     slide = null;
+    if (emptied) {
+      S.libPicking = false;
+      renderLibrary();
+    }
   };
   on(grid, "pointerdown", (event) => {
     swallow = false;
     const tile = event.target instanceof Element ? event.target.closest(".tile") : null;
-    if (!(tile instanceof HTMLElement) || event.button !== 0 || event.ctrlKey || event.shiftKey) {
+    // A mouse picks with Ctrl or Shift, so a slow click still opens the file.
+    if (!(tile instanceof HTMLElement) || event.pointerType === "mouse" || event.button !== 0 || event.ctrlKey || event.shiftKey) {
       return;
     }
     const from = Number(tile.dataset["i"]);
@@ -3409,7 +3423,6 @@ function paintPicks() {
   const count = S.libPicked.size;
   $("#lib-bulk").hidden = !S.libPicking && !count;
   $("#lib-bulk-count").textContent = count ? `${String(count)} selected` : "None selected";
-  /** @type {HTMLButtonElement} */ ($("#lib-none")).disabled = !count;
   /** @type {HTMLButtonElement} */ ($("#lib-add")).disabled = !count;
   $("#lib-select").setAttribute("aria-pressed", String(S.libPicking));
   $("#grid").classList.toggle("picking", S.libPicking);
@@ -6031,6 +6044,8 @@ function bindKeys() {
     } else if (event.key === "Escape" && S.preview) {
       S.preview = null;
       renderPreview();
+    } else if (event.key === "Escape" && !typing && S.tab === "downloads" && S.picked.size) {
+      $("#bulk-none").click();
     }
   });
   // A link dragged in from a browser fills the box instead of navigating the window to it.

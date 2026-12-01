@@ -13,7 +13,7 @@ import pystray
 import webview
 from PIL import Image
 
-from keepsake import APP, cookies, paths, phone, process, store, tools, winapi
+from keepsake import APP, cookies, media, paths, phone, process, store, tools, winapi
 from keepsake.downloads import Queue
 from keepsake.eraser import Editor
 from keepsake.jobs import Job
@@ -202,6 +202,16 @@ class App:
         self.announce(job)
         if job.status == "done" and job.files:
             self.after(job)
+            sounds = [Path(name) for name in job.files if kind(name) == "audio"]
+            if sounds:
+                threading.Thread(
+                    target=self.draw_waves, args=(sounds,), daemon=True, name="waves"
+                ).start()
+
+    def draw_waves(self, sounds: list[Path]) -> None:
+        """Draw each new sound's waveform now, so the viewer has it the moment the file opens."""
+        for sound in sounds:
+            media.waveform(sound, paths.DATA / "waves")
 
     def announce(self, job: Job) -> None:
         """Say a job ended: a notification, a flash of the taskbar, a sound."""
